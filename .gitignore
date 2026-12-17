@@ -4,6 +4,7 @@
 
 # Existing Project-Specific Ignores
 build/
+build-*/
 cmake-build-debug/
 .idea/
 .vscode/
