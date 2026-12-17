@@ -4,9 +4,11 @@
 #include <algorithm>
 #include <fancy.hpp>
 #include <filesystem>
+#include <exception>
 #include <helper/audio/linux/pulseaudio/pulseaudio.hpp>
 #include <helper/audio/windows/winsound.hpp>
 #include <helper/json/bindings.hpp>
+#include <helper/myinstants/myinstants.hpp>
 #include <helper/systeminfo/systeminfo.hpp>
 #include <helper/voice/voicebridge.hpp>
 #include <helper/version/check.hpp>
@@ -204,6 +206,29 @@ namespace Audiopad::Objects
         webview->expose(Webview::Function("getSystemInfo", []() -> std::string { return SystemInfo::getSummary(); }));
         webview->expose(Webview::AsyncFunction(
             "updateCheck", [this](Webview::Promise promise) { promise.resolve(VersionCheck::getStatus()); }));
+        webview->expose(Webview::AsyncFunction(
+            "searchMyinstants", [](Webview::Promise promise, const std::string &query) {
+                try
+                {
+                    promise.resolve(Helpers::searchMyinstants(query));
+                }
+                catch (const std::exception &)
+                {
+                    promise.resolve(Helpers::myinstantsError("Myinstants search failed unexpectedly.").dump());
+                }
+            }));
+        webview->expose(Webview::AsyncFunction(
+            "downloadMyinstantsSound", [](Webview::Promise promise, const std::string &audioUrl,
+                                          const std::string &pageUrl, const std::string &title, std::uint32_t tabId) {
+                try
+                {
+                    promise.resolve(Helpers::downloadMyinstantsSound(audioUrl, pageUrl, title, tabId));
+                }
+                catch (const std::exception &)
+                {
+                    promise.resolve(Helpers::myinstantsError("The sound could not be imported.").dump());
+                }
+            }));
         webview->expose(Webview::Function("isOnFavorites", [this](bool state) { setIsOnFavorites(state); }));
         webview->expose(Webview::Function("deleteSound", [this](std::uint32_t id) { return deleteSound(id); }));
         webview->expose(Webview::Function("setCustomLocalVolume",

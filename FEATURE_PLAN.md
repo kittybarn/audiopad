@@ -8,11 +8,10 @@ conversion and model management.
 ## First hotkey
 
 `Numpad .` is reserved as a global stop-all-sounds key. The existing configurable
-stop hotkey remains available as an alternative. Pitch controls should follow as
-`Numpad -` (down one semitone), `Numpad +` (up one semitone), and `Numpad *`
-(reset to zero). Keep the pitch target explicit with a setting for soundboard,
-voice, or both; default it to soundboard so a hotkey never changes a live voice
-unexpectedly.
+stop hotkey remains available as an alternative. `Numpad -` and `Numpad +`
+change pitch by one semitone, and `Numpad *` resets it to zero. The setting
+chooses the soundboard or voice target; it defaults to soundboard so a hotkey
+never changes a live voice unexpectedly.
 
 ## Current implementation
 
@@ -27,8 +26,13 @@ unexpectedly.
   is in use, then open the local studio with the selected mic and shared cable
   endpoint and saved pitch preselected. OpenVoiceChanger remains a separate
   process for now.
-- Standard voice effects inside AudioPad, the model catalog, and Myinstants
-  importing remain follow-up work described below.
+- The OpenVoiceChanger fork supplies adjustable DSP effects, RVC/ONNX AI
+  conversion, manual model uploads, and a Hugging Face browser with model cards
+  and repository demo media.
+- AudioPad now has a Myinstants sound browser with search, preview, explicit MP3
+  import into a chosen soundboard folder, and a source metadata sidecar.
+- One packaged app and direct in-process voice-engine integration remain future
+  work; AudioPad currently launches the separate local OpenVoiceChanger studio.
 
 ## Product shape
 
@@ -48,24 +52,28 @@ unexpectedly.
   ONNX and RVC models; report unavailable runtimes before the user starts a
   stream. Keep model inference optional so the standard effects and soundboard
   still work without model downloads or a GPU.
-- **Voice/model catalog:** provide searchable cards with model name, creator,
-  framework, language, tags, hardware needs, license, and source link. Let users
-  read the model's Markdown description in-app and preview supplied audio/video
-  demos. Require explicit download/import, show file size and provenance, and
-  never present a model as usable until its runtime requirements are met.
-- **Soundboard catalog:** add a user-triggered Myinstants search/import flow.
-  Preview before import, retain the source page and creator/title metadata,
-  normalize audio on request, and save a local copy into the chosen soundboard
-  folder. Keep manual file/folder import as the fallback for local clips.
+- **Voice/model catalog:** the OpenVoiceChanger fork searches public Hugging Face
+  repositories, shows tags, popularity and license metadata, displays `README.md`
+  and repository audio/video, and imports explicitly selected supported files.
+  Expanded hardware-readiness badges and runtime-aware recommendations remain
+  useful next steps.
+- **Soundboard catalog:** AudioPad now offers user-triggered Myinstants search,
+  preview, source-page linking, and MP3 import into a chosen folder. Batch board
+  import, creator details, and optional audio normalization remain future polish.
 
 ## Suggested delivery order
 
-1. Consolidate microphone, soundboard, and voice output onto one shared mic
+1. [x] Consolidate microphone and soundboard output onto one shared mic
    endpoint without changing speaker outputs; retain a safe rollback path.
-2. Add live pitch changes for already-playing clips and polish the voice/soundboard target controls.
-3. Add DSP voice presets and a low-latency monitor path.
-4. Integrate the local OpenVoiceChanger engine and manual model import.
-5. Add the model catalog and demo viewer, then Myinstants discovery/import.
+2. [partial] Add live pitch changes for already-playing clips and polish the
+   voice/soundboard target controls. Voice pitch updates live; soundboard pitch
+   currently applies to newly started clips.
+3. [partial] Use OpenVoiceChanger's DSP effects and voice presets through its
+   local studio; direct in-process monitor integration remains future work.
+4. [partial] Integrate the local OpenVoiceChanger studio and manual model
+   import. The service remains a separate process that must be started first.
+5. [x] Add the Hugging Face model catalog and demo viewer, plus Myinstants
+   discovery and individual sound import.
 6. Add per-game profiles, hotkey conflict checks, audio-device recovery,
    backups/export, and performance/latency diagnostics.
 

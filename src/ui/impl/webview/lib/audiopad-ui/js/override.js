@@ -57,6 +57,14 @@ let state = {
     selectedSoundIds: [],
     imageDataUrl: ''
   },
+
+  myinstantsModalOpen: false,
+  myinstantsQuery: '',
+  myinstantsResults: [],
+  myinstantsLoading: false,
+  myinstantsError: '',
+  myinstantsTargetTabId: null,
+  myinstantsDownloading: null,
   
   recordingHotkeySoundId: null,
   recordedKeys: [],
@@ -105,6 +113,12 @@ let state = {
 
 let isInitializing = false;
 let isInitialized = false;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
 
 // --- Initial Setup & Bindings Sync ---
 async function init() {
@@ -564,6 +578,7 @@ async function handleAddTab() {
     if (updated && updated.length > 0) {
       state.tabs = updated;
       state.activeTabId = updated[updated.length - 1].id;
+      if (state.myinstantsModalOpen) state.myinstantsTargetTabId = state.activeTabId;
       changeView('folder', state.activeTabId);
     }
   }
@@ -1466,6 +1481,93 @@ function handleOpenUrl(url) {
   }
 }
 
+function openMyinstantsModal() {
+  state.myinstantsModalOpen = true;
+  state.myinstantsTargetTabId = state.tabs.some(tab => tab.id === state.activeTabId)
+    ? state.activeTabId
+    : (state.tabs[0]?.id ?? null);
+  state.myinstantsError = '';
+  renderApp();
+}
+
+function closeMyinstantsModal() {
+  state.myinstantsModalOpen = false;
+  state.myinstantsDownloading = null;
+  renderApp();
+}
+
+async function searchMyinstantsSounds() {
+  const query = state.myinstantsQuery.trim();
+  if (!query) {
+    state.myinstantsError = 'Enter a sound name to search.';
+    renderApp();
+    return;
+  }
+  if (!window.searchMyinstants) {
+    state.myinstantsError = 'Myinstants search is unavailable in this build.';
+    renderApp();
+    return;
+  }
+
+  state.myinstantsLoading = true;
+  state.myinstantsError = '';
+  renderApp();
+  try {
+    const response = await window.searchMyinstants(query);
+    const data = typeof response === 'string' ? JSON.parse(response) : response;
+    if (data?.error) throw new Error(data.error);
+    state.myinstantsResults = Array.isArray(data?.results) ? data.results : [];
+    if (state.myinstantsResults.length === 0) state.myinstantsError = 'No sounds found. Try a different search.';
+  } catch (error) {
+    state.myinstantsError = error?.message || 'Could not search Myinstants.';
+  } finally {
+    state.myinstantsLoading = false;
+    renderApp();
+  }
+}
+
+function openMyinstantsSource(index) {
+  const result = state.myinstantsResults[index];
+  if (result?.pageUrl?.startsWith('https://www.myinstants.com/en/instant/')) {
+    handleOpenUrl(result.pageUrl);
+  }
+}
+
+async function importMyinstantsSound(index) {
+  const result = state.myinstantsResults[index];
+  const tabId = Number(state.myinstantsTargetTabId);
+  if (!result || !Number.isInteger(tabId) || !state.tabs.some(tab => tab.id === tabId)) {
+    state.myinstantsError = 'Choose a soundboard folder before downloading.';
+    renderApp();
+    return;
+  }
+  if (!window.downloadMyinstantsSound) {
+    state.myinstantsError = 'Myinstants downloads are unavailable in this build.';
+    renderApp();
+    return;
+  }
+
+  state.myinstantsDownloading = index;
+  state.myinstantsError = '';
+  renderApp();
+  try {
+    const response = await window.downloadMyinstantsSound(result.audioUrl, result.pageUrl, result.title, tabId);
+    const data = typeof response === 'string' ? JSON.parse(response) : response;
+    if (data?.error) throw new Error(data.error);
+    const refreshed = await window.refreshTab(tabId);
+    if (refreshed) state.tabs = state.tabs.map(tab => tab.id === tabId ? refreshed : tab);
+    state.activeTabId = tabId;
+    state.currentView = 'folder';
+    state.myinstantsModalOpen = false;
+    state.myinstantsDownloading = null;
+    showToast(`Added ${data?.name || result.title} to the soundboard.`, 'success');
+  } catch (error) {
+    state.myinstantsDownloading = null;
+    state.myinstantsError = error?.message || 'Could not download that sound.';
+    renderApp();
+  }
+}
+
 // --- Keyboard listener for Hotkey recorders & Desktop Shortcuts ---
 function handleGlobalKeydown(e) {
   if (state.recordingHotkeySoundId === null && state.recordingTarget === null) {
@@ -1477,6 +1579,10 @@ function handleGlobalKeydown(e) {
       }
       if (state.multiImageModal && state.multiImageModal.visible) {
         handleCloseMultiImageModal();
+        return;
+      }
+      if (state.myinstantsModalOpen) {
+        closeMyinstantsModal();
         return;
       }
       handleStopAll();
@@ -1887,6 +1993,10 @@ function renderApp() {
                     title="${document.body.classList.contains('light-theme') ? 'Switch to Dark Slate Theme' : 'Switch to Light Soft Theme'}" 
                     onclick="toggleTheme()">
               ${document.body.classList.contains('light-theme') ? icons.moon : icons.sun}
+            </button>
+
+            <button class="action-btn" style="height: 30px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 11px;" onclick="openMyinstantsModal()" title="Search, preview, and import Myinstants sounds">
+              ${icons.search}<span>Sound Browser</span>
             </button>
 
             <!-- Emergency Panic Button -->
@@ -3170,6 +3280,58 @@ function renderPlaybackDock() {
 
 // Render recording dialog popup modals
 function renderModalOverlays() {
+  if (state.myinstantsModalOpen) {
+    const targetTabId = state.myinstantsTargetTabId ?? state.activeTabId ?? state.tabs[0]?.id;
+    return `
+      <div class="modal-overlay" onclick="if (event.target === this) closeMyinstantsModal()">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="myinstants-title" onclick="event.stopPropagation()" style="width: min(780px, calc(100vw - 28px)); max-width: 780px; max-height: calc(100vh - 32px); overflow: hidden;">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+            <div>
+              <h3 id="myinstants-title" style="font-size: 17px;">Myinstants Sound Browser</h3>
+              <p style="margin-top: 4px;">Search public sounds, preview them, and save an MP3 into one of your AudioPad folders.</p>
+            </div>
+            <button class="action-btn" aria-label="Close sound browser" onclick="closeMyinstantsModal()">${icons.close}</button>
+          </div>
+
+          <form onsubmit="event.preventDefault(); searchMyinstantsSounds()" style="display: flex; gap: 8px;">
+            <label for="myinstants-query" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">Search Myinstants</label>
+            <input id="myinstants-query" class="search-input" type="search" maxlength="100" placeholder="Try: bruh, airhorn, Windows error" value="${escapeHtml(state.myinstantsQuery)}" oninput="state.myinstantsQuery = this.value" style="flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface-inset);">
+            <button class="btn-primary" type="submit" ${state.myinstantsLoading ? 'disabled' : ''} style="min-width: 92px;">${state.myinstantsLoading ? 'Searching…' : 'Search'}</button>
+          </form>
+
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <label for="myinstants-target" style="font-size: 11px; color: var(--color-secondary); white-space: nowrap;">Save into</label>
+            <select id="myinstants-target" class="sort-select" onchange="state.myinstantsTargetTabId = Number(this.value)" style="flex: 1; height: 32px;">
+              ${state.tabs.map(tab => `<option value="${tab.id}" ${Number(targetTabId) === tab.id ? 'selected' : ''}>${escapeHtml(tab.name)}</option>`).join('')}
+              ${state.tabs.length === 0 ? '<option value="">Create a soundboard folder first</option>' : ''}
+            </select>
+            ${state.tabs.length === 0 ? '<button type="button" class="btn-primary" onclick="handleAddTab()" style="white-space: nowrap;">Choose Folder</button>' : ''}
+          </div>
+
+          ${state.myinstantsError ? `<div role="status" style="padding: 9px 11px; border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning); font-size: 12px;">${escapeHtml(state.myinstantsError)}</div>` : ''}
+
+          <div style="min-height: 80px; overflow: auto; padding-right: 3px;">
+            ${state.myinstantsLoading ? '<div style="padding: 28px; text-align: center; color: var(--color-secondary);">Searching Myinstants…</div>' : ''}
+            ${!state.myinstantsLoading && state.myinstantsResults.length === 0 ? '<div style="padding: 28px; text-align: center; color: var(--color-muted);">Search to see sounds and previews.</div>' : ''}
+            ${state.myinstantsResults.map((item, index) => `
+              <article style="display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 250px) auto; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border-color);">
+                <div style="min-width: 0;">
+                  <div title="${escapeHtml(item.title)}" style="font-size: 12px; font-weight: 600; color: var(--color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.title)}</div>
+                  <button type="button" onclick="openMyinstantsSource(${index})" style="margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--color-accent); cursor: pointer; font-size: 10px;">View on Myinstants ↗</button>
+                </div>
+                <audio controls preload="none" src="${escapeHtml(item.audioUrl)}" style="width: 100%; height: 32px;"></audio>
+                <button type="button" class="btn-primary" onclick="importMyinstantsSound(${index})" ${state.myinstantsDownloading !== null || state.tabs.length === 0 ? 'disabled' : ''} style="min-width: 106px;">
+                  ${state.myinstantsDownloading === index ? 'Downloading…' : 'Add sound'}
+                </button>
+              </article>
+            `).join('')}
+          </div>
+          <div style="font-size: 10px; color: var(--color-muted);">Audio and titles are provided by <button type="button" onclick="handleOpenUrl('https://www.myinstants.com/en/search/')" style="padding: 0; border: 0; background: transparent; color: var(--color-accent); cursor: pointer;">Myinstants</button>. Downloads are saved only after you select Add sound.</div>
+        </section>
+      </div>
+    `;
+  }
+
   if (state.recordingHotkeySoundId !== null || state.recordingTarget !== null) {
     const isPTT = state.recordingTarget === 'ptt';
     const isStop = state.recordingTarget === 'stop';
