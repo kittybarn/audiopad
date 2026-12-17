@@ -69,6 +69,7 @@ let state = {
     allowMultipleOutputs: false,
     useAsDefaultDevice: false,
     muteDuringPlayback: false,
+    voiceProcessingActive: false,
     allowOverlapping: true,
     minimizeToTray: false,
     tabHotkeysOnly: false,
@@ -1163,10 +1164,45 @@ async function updateSetting(key, val) {
   renderApp();
   if (window.changeSettings) {
     try {
-      await window.changeSettings(state.settings);
+      const appliedSettings = await window.changeSettings(state.settings);
+      if (appliedSettings) {
+        state.settings = appliedSettings;
+        renderApp();
+      }
     } catch (e) {
       console.warn("Failed to persist setting:", key, e);
     }
+  }
+}
+
+async function handleVoiceProcessingToggle(enabled) {
+  await updateSetting('voiceProcessingActive', enabled);
+  if (state.settings.voiceProcessingActive !== enabled) {
+    showToast("Configure the single mic route before enabling processed voice.", "warning");
+    return;
+  }
+
+  if (enabled) {
+    showToast("Raw mic passthrough is off. Start OpenVoiceChanger and route its output to the AudioPad mic endpoint.", "info");
+    handleOpenVoiceStudio();
+  } else {
+    showToast("Direct microphone passthrough restored.", "success");
+  }
+  loadSettingsAssets();
+}
+
+async function handleOpenVoiceStudio() {
+  const studioUrl = new URL('http://127.0.0.1:8000');
+  if (state.selectedMic && state.selectedMic.name) {
+    studioUrl.searchParams.set('audiopadMic', state.selectedMic.name);
+  }
+  if (window.getMicInjectionOutputDevice) {
+    const outputName = await window.getMicInjectionOutputDevice();
+    if (outputName) studioUrl.searchParams.set('audiopadOutput', outputName);
+  }
+
+  if (window.openUrl) {
+    window.openUrl(studioUrl.toString());
   }
 }
 
@@ -2570,6 +2606,24 @@ function renderOsSettingsPanel() {
               </button>
             </div>
           `}
+
+          ${isSetup ? `
+            <div class="card-section">
+              <div class="card-title">AI Voice Route</div>
+              <label class="checkbox-row">
+                <input type="checkbox" ${state.settings.voiceProcessingActive ? 'checked' : ''} onchange="handleVoiceProcessingToggle(this.checked)">
+                <div class="checkbox-label-wrapper">
+                  <span class="checkbox-title">Use OpenVoiceChanger output</span>
+                  <span class="checkbox-desc">Turns off raw mic loopback so your processed voice is not doubled. OpenVoiceChanger must capture your physical mic and output to this same cable.</span>
+                </div>
+              </label>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                <span class="checkbox-desc">One mic endpoint; Windows speakers stay on their current default.</span>
+                <button class="btn-primary" style="padding: 5px 10px; font-size: 11px;" onclick="handleOpenVoiceStudio()">Open Voice Studio</button>
+              </div>
+              <span class="checkbox-desc">Start the local OpenVoiceChanger server first. Its source is <a href="https://github.com/kittybarn/OpenVoiceChanger" target="_blank" rel="noreferrer">your fork</a>.</span>
+            </div>
+          ` : ''}
         </div>
       </div>
     `;

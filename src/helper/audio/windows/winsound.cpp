@@ -16,6 +16,8 @@ namespace Audiopad
 {
     namespace Objects
     {
+        static bool isVBCableDeviceName(const std::string &name);
+
         Device::Device(IMMDevice *device)
         {
             if (!device)
@@ -91,17 +93,15 @@ namespace Audiopad
                 enumerator->GetDefaultAudioEndpoint(eCapture, eMultimedia, &defaultDevice);
                 defaultRecordingDevice = RecordingDevice(defaultDevice);
 
-                // Check if any recording device is currently set to listen through VB-Audio
+                // Recover the physical mic assigned to the single VB-Audio route, even when
+                // voice processing has disabled Windows' raw-mic listen-through.
                 for (const auto &recordingDevice : getRecordingDevices())
                 {
-                    if (recordingDevice.isListeningToDevice())
+                    auto device = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
+                    if (device && isVBCableDeviceName(device->getName()))
                     {
-                        auto device = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
-                        if (device && device->getName().find("VB-Audio") != std::string::npos)
-                        {
-                            defaultRecordingDevice = recordingDevice;
-                            break;
-                        }
+                        defaultRecordingDevice = recordingDevice;
+                        break;
                     }
                 }
 
@@ -662,7 +662,7 @@ namespace Audiopad
             if (defaultRecordingDevice)
             {
                 auto currentDevOpt = getRecordingDevice(defaultRecordingDevice->getGUID());
-                if (currentDevOpt && currentDevOpt->isListeningToDevice())
+                if (currentDevOpt)
                 {
                     auto playbackDevice = getPlaybackDevice(currentDevOpt->getDevicePlayingThrough());
                     if (playbackDevice && isVBCableDeviceName(playbackDevice->getName()))
@@ -675,16 +675,11 @@ namespace Audiopad
 
             for (const auto &recordingDevice : getRecordingDevices())
             {
-                if (recordingDevice.isListeningToDevice())
+                auto playbackDevice = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
+                if (!isVBCableDeviceName(recordingDevice.getName()) && playbackDevice &&
+                    isVBCableDeviceName(playbackDevice->getName()))
                 {
-                    if (!isVBCableDeviceName(recordingDevice.getName()))
-                    {
-                        auto playbackDevice = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
-                        if (playbackDevice && isVBCableDeviceName(playbackDevice->getName()))
-                        {
-                            return true;
-                        }
-                    }
+                    return true;
                 }
             }
 
@@ -718,7 +713,9 @@ namespace Audiopad
 
             if (isVBCableProperlySetup())
             {
-                return "ok";
+                const bool listenToMic = !Globals::gSettings.voiceProcessingActive;
+                return defaultRecordingDevice && defaultRecordingDevice->listenToDevice(listenToMic) ? "ok" :
+                                                                                                      "listen_failed";
             }
 
             bool vbCableFound = false;
@@ -739,24 +736,24 @@ namespace Audiopad
 
             if (defaultRecordingDevice && !isVBCableDeviceName(defaultRecordingDevice->getName()))
             {
-                if (defaultRecordingDevice->listenToDevice(true))
+                bool routeConfigured = false;
+                for (const auto &playbackDevice : getPlaybackDevices())
                 {
-                    for (const auto &playbackDevice : getPlaybackDevices())
+                    if (isVBCableDeviceName(playbackDevice.getName()) &&
+                        defaultRecordingDevice->playbackThrough(playbackDevice))
                     {
-                        if (isVBCableDeviceName(playbackDevice.getName()))
-                        {
-                            if (defaultRecordingDevice->playbackThrough(playbackDevice))
-                            {
-                                return "ok";
-                            }
-                        }
+                        routeConfigured = true;
+                        break;
                     }
+                }
+
+                if (!routeConfigured)
+                {
                     return "playback_through_failed";
                 }
-                else
-                {
-                    return "listen_failed";
-                }
+
+                const bool listenToMic = !Globals::gSettings.voiceProcessingActive;
+                return defaultRecordingDevice->listenToDevice(listenToMic) ? "ok" : "listen_failed";
             }
 
             return "failed";
@@ -770,6 +767,14 @@ namespace Audiopad
 
             const auto playbackDevice = getPlaybackDevice(defaultRecordingDevice->getDevicePlayingThrough());
             return playbackDevice ? playbackDevice->getName() : std::string{};
+        }
+        bool WinSound::setMicListenThroughCable(bool enabled)
+        {
+            if (!defaultRecordingDevice || !isVBCableProperlySetup())
+            {
+                return false;
+            }
+            return defaultRecordingDevice->listenToDevice(enabled);
         }
         std::optional<RecordingDevice> WinSound::getMic()
         {

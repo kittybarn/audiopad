@@ -14,6 +14,18 @@ stop hotkey remains available as an alternative. Pitch controls should follow as
 voice, or both; default it to soundboard so a hotkey never changes a live voice
 unexpectedly.
 
+## Current implementation
+
+- Windows routes the selected physical mic and soundboard through one shared
+  VB-Audio Cable endpoint. The speaker default stays unchanged, and additional
+  virtual mic outputs are filtered out of AudioPad's output selection.
+- `Numpad .` stops soundboards without stopping live mic passthrough.
+- The Windows settings panel can disable raw mic loopback while OpenVoiceChanger
+  is in use, then open the local studio with the selected mic and shared cable
+  endpoint preselected. OpenVoiceChanger remains a separate process for now.
+- Pitch hotkeys, standard voice effects inside AudioPad, model catalog, and
+  Myinstants importing remain follow-up work described below.
+
 ## Product shape
 
 - **Routing:** use one shared virtual microphone endpoint for the real mic,

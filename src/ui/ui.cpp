@@ -58,6 +58,14 @@ namespace Audiopad::Objects
     {
 #if defined(_WIN32)
         Globals::gSettings.outputs = keepSingleVirtualMicOutput(Globals::gSettings.outputs);
+        if (Globals::gSettings.voiceProcessingActive &&
+            (!Globals::gWinSound || !Globals::gWinSound->setMicListenThroughCable(false)))
+        {
+            Globals::gSettings.voiceProcessingActive = false;
+            Fancy::fancy.logTime().warning()
+                << "Voice processing was enabled in settings, but the single mic route could not be restored"
+                << std::endl;
+        }
 #endif
         NFD::Init();
         Globals::gHotKeys.init();
@@ -644,10 +652,18 @@ namespace Audiopad::Objects
     }
     Settings Window::changeSettings(Settings settings)
     {
+        auto oldSettings = Globals::gSettings;
 #if defined(_WIN32)
         settings.outputs = keepSingleVirtualMicOutput(settings.outputs);
+        if (settings.voiceProcessingActive && !oldSettings.voiceProcessingActive &&
+            (!Globals::gWinSound || !Globals::gWinSound->isVBCableProperlySetup()))
+        {
+            settings.voiceProcessingActive = oldSettings.voiceProcessingActive;
+            Fancy::fancy.logTime().warning()
+                << "Voice processing mode needs the configured single mic endpoint"
+                << std::endl;
+        }
 #endif
-        auto oldSettings = Globals::gSettings;
         Globals::gSettings = settings;
 
         if ((settings.localVolume != oldSettings.localVolume || settings.remoteVolume != oldSettings.remoteVolume) &&
@@ -753,6 +769,15 @@ namespace Audiopad::Objects
 #elif defined(_WIN32)
         if (Globals::gWinSound)
         {
+            if (settings.voiceProcessingActive != oldSettings.voiceProcessingActive &&
+                Globals::gWinSound->isVBCableProperlySetup() &&
+                !Globals::gWinSound->setMicListenThroughCable(!settings.voiceProcessingActive))
+            {
+                Globals::gSettings.voiceProcessingActive = oldSettings.voiceProcessingActive;
+                Fancy::fancy.logTime().warning()
+                    << "Failed to change microphone passthrough state; keeping the previous voice mode"
+                    << std::endl;
+            }
             if (!Globals::gAudio.getPlayingSounds().empty())
             {
                 if (settings.muteDuringPlayback && !oldSettings.muteDuringPlayback)

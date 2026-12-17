@@ -28,6 +28,7 @@ namespace Audiopad
             bool allowMultipleOutputs = false;
             bool useAsDefaultDevice = false;
             bool muteDuringPlayback = false;
+            bool voiceProcessingActive = false;
             bool allowOverlapping = true;
             bool minimizeToTray = false;
             bool tabHotkeysOnly = false;

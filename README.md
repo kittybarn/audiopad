@@ -67,6 +67,18 @@ AudioPad's mic setup uses one VB-Audio Cable route. Choose your physical microph
 
 `Numpad .` stops all soundboard clips while leaving live audio passthrough running. The existing configurable stop hotkey remains available.
 
+### Optional AI voice conversion
+
+The Windows settings panel can hand the selected microphone and the same single
+VB-Audio Cable endpoint to the local [OpenVoiceChanger fork](https://github.com/kittybarn/OpenVoiceChanger).
+Run its backend with `python launch.py`, configure the AudioPad mic route, enable
+**Use OpenVoiceChanger output**, then open Voice Studio. In the studio, grant
+microphone permission and start the stream; it will select the requested mic and
+shared cable endpoint after device names become available. If the browser cannot
+select an output device, open the studio in Chrome or Edge. Your speaker default
+stays unchanged. The voice engine is currently a separate local app and must be
+started independently.
+
 ---
 
 ## 💻 Contribution Guide
