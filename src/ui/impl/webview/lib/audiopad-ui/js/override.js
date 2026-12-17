@@ -61,6 +61,7 @@ let state = {
   myinstantsModalOpen: false,
   myinstantsQuery: '',
   myinstantsResults: [],
+  myinstantsSelected: [],
   myinstantsLoading: false,
   myinstantsError: '',
   myinstantsTargetTabId: null,
@@ -1517,6 +1518,7 @@ async function searchMyinstantsSounds() {
     const data = typeof response === 'string' ? JSON.parse(response) : response;
     if (data?.error) throw new Error(data.error);
     state.myinstantsResults = Array.isArray(data?.results) ? data.results : [];
+    state.myinstantsSelected = [];
     if (state.myinstantsResults.length === 0) state.myinstantsError = 'No sounds found. Try a different search.';
   } catch (error) {
     state.myinstantsError = error?.message || 'Could not search Myinstants.';
@@ -1533,10 +1535,36 @@ function openMyinstantsSource(index) {
   }
 }
 
+function toggleMyinstantsSelection(index, selected) {
+  const current = new Set(state.myinstantsSelected);
+  if (selected) current.add(index);
+  else current.delete(index);
+  state.myinstantsSelected = Array.from(current);
+  renderApp();
+}
+
+function selectAllMyinstantsResults(selected) {
+  state.myinstantsSelected = selected ? state.myinstantsResults.map((_, index) => index) : [];
+  renderApp();
+}
+
 async function importMyinstantsSound(index) {
-  const result = state.myinstantsResults[index];
+  return importMyinstantsResults([index]);
+}
+
+async function importSelectedMyinstantsSounds() {
+  return importMyinstantsResults(state.myinstantsSelected);
+}
+
+async function importMyinstantsResults(indexes) {
   const tabId = Number(state.myinstantsTargetTabId);
-  if (!result || !Number.isInteger(tabId) || !state.tabs.some(tab => tab.id === tabId)) {
+  const uniqueIndexes = Array.from(new Set(indexes)).filter(index => Number.isInteger(index) && state.myinstantsResults[index]);
+  if (uniqueIndexes.length === 0) {
+    state.myinstantsError = 'Select at least one sound to add.';
+    renderApp();
+    return;
+  }
+  if (!Number.isInteger(tabId) || !state.tabs.some(tab => tab.id === tabId)) {
     state.myinstantsError = 'Choose a soundboard folder before downloading.';
     renderApp();
     return;
@@ -1547,23 +1575,44 @@ async function importMyinstantsSound(index) {
     return;
   }
 
-  state.myinstantsDownloading = index;
+  state.myinstantsDownloading = uniqueIndexes[0];
   state.myinstantsError = '';
   renderApp();
+  let importedCount = 0;
   try {
-    const response = await window.downloadMyinstantsSound(result.audioUrl, result.pageUrl, result.title, tabId);
-    const data = typeof response === 'string' ? JSON.parse(response) : response;
-    if (data?.error) throw new Error(data.error);
+    for (const index of uniqueIndexes) {
+      state.myinstantsDownloading = index;
+      renderApp();
+      const result = state.myinstantsResults[index];
+      const response = await window.downloadMyinstantsSound(result.audioUrl, result.pageUrl, result.title, tabId);
+      const data = typeof response === 'string' ? JSON.parse(response) : response;
+      if (data?.error) throw new Error(data.error);
+      importedCount++;
+    }
     const refreshed = await window.refreshTab(tabId);
     if (refreshed) state.tabs = state.tabs.map(tab => tab.id === tabId ? refreshed : tab);
     state.activeTabId = tabId;
     state.currentView = 'folder';
     state.myinstantsModalOpen = false;
     state.myinstantsDownloading = null;
-    showToast(`Added ${data?.name || result.title} to the soundboard.`, 'success');
+    state.myinstantsSelected = [];
+    showToast(`Added ${importedCount} sound${importedCount === 1 ? '' : 's'} to the soundboard.`, 'success');
   } catch (error) {
     state.myinstantsDownloading = null;
-    state.myinstantsError = error?.message || 'Could not download that sound.';
+    if (importedCount > 0) {
+      try {
+        const refreshed = await window.refreshTab(tabId);
+        if (refreshed) state.tabs = state.tabs.map(tab => tab.id === tabId ? refreshed : tab);
+      } catch (refreshError) {
+        console.warn('Could not refresh soundboard after import:', refreshError);
+      }
+      const reason = importedCount < uniqueIndexes.length
+        ? `the next download failed: ${error?.message || 'Unknown error'}`
+        : `the folder refresh failed: ${error?.message || 'Unknown error'}`;
+      state.myinstantsError = `Added ${importedCount} sound${importedCount === 1 ? '' : 's'}; ${reason}`;
+    } else {
+      state.myinstantsError = error?.message || 'Could not download that sound.';
+    }
     renderApp();
   }
 }
@@ -3310,17 +3359,30 @@ function renderModalOverlays() {
 
           ${state.myinstantsError ? `<div role="status" style="padding: 9px 11px; border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning); font-size: 12px;">${escapeHtml(state.myinstantsError)}</div>` : ''}
 
+          ${state.myinstantsResults.length > 0 ? `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+              <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--color-secondary);">
+                <input type="checkbox" ${state.myinstantsSelected.length === state.myinstantsResults.length ? 'checked' : ''} ${state.myinstantsDownloading !== null || state.myinstantsLoading ? 'disabled' : ''} onchange="selectAllMyinstantsResults(this.checked)">
+                Select all ${state.myinstantsResults.length}
+              </label>
+              <button type="button" class="btn-primary" onclick="importSelectedMyinstantsSounds()" ${state.myinstantsSelected.length === 0 || state.myinstantsDownloading !== null || state.myinstantsLoading || state.tabs.length === 0 ? 'disabled' : ''} style="min-width: 150px;">
+                ${state.myinstantsDownloading !== null ? 'Adding sounds…' : `Add selected (${state.myinstantsSelected.length})`}
+              </button>
+            </div>
+          ` : ''}
+
           <div style="min-height: 80px; overflow: auto; padding-right: 3px;">
             ${state.myinstantsLoading ? '<div style="padding: 28px; text-align: center; color: var(--color-secondary);">Searching Myinstants…</div>' : ''}
             ${!state.myinstantsLoading && state.myinstantsResults.length === 0 ? '<div style="padding: 28px; text-align: center; color: var(--color-muted);">Search to see sounds and previews.</div>' : ''}
             ${state.myinstantsResults.map((item, index) => `
-              <article style="display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 250px) auto; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border-color);">
+              <article style="display: grid; grid-template-columns: minmax(160px, 1fr) minmax(160px, 250px) 20px auto; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border-color);">
                 <div style="min-width: 0;">
                   <div title="${escapeHtml(item.title)}" style="font-size: 12px; font-weight: 600; color: var(--color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.title)}</div>
                   <button type="button" onclick="openMyinstantsSource(${index})" style="margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--color-accent); cursor: pointer; font-size: 10px;">View on Myinstants ↗</button>
                 </div>
                 <audio controls preload="none" src="${escapeHtml(item.audioUrl)}" style="width: 100%; height: 32px;"></audio>
-                <button type="button" class="btn-primary" onclick="importMyinstantsSound(${index})" ${state.myinstantsDownloading !== null || state.tabs.length === 0 ? 'disabled' : ''} style="min-width: 106px;">
+                <input type="checkbox" aria-label="Select ${escapeHtml(item.title)}" ${state.myinstantsSelected.includes(index) ? 'checked' : ''} ${state.myinstantsDownloading !== null || state.myinstantsLoading ? 'disabled' : ''} onchange="toggleMyinstantsSelection(${index}, this.checked)">
+                <button type="button" class="btn-primary" onclick="importMyinstantsSound(${index})" ${state.myinstantsDownloading !== null || state.myinstantsLoading || state.tabs.length === 0 ? 'disabled' : ''} style="min-width: 106px;">
                   ${state.myinstantsDownloading === index ? 'Downloading…' : 'Add sound'}
                 </button>
               </article>

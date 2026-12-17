@@ -58,8 +58,9 @@ never changes a live voice unexpectedly.
   Expanded hardware-readiness badges and runtime-aware recommendations remain
   useful next steps.
 - **Soundboard catalog:** AudioPad now offers user-triggered Myinstants search,
-  preview, source-page linking, and MP3 import into a chosen folder. Batch board
-  import, creator details, and optional audio normalization remain future polish.
+  preview, source-page linking, multi-select MP3 import into a chosen folder,
+  and per-clip source metadata. Whole-board import, creator details, and optional
+  audio normalization remain future polish.
 
 ## Suggested delivery order
 
@@ -73,7 +74,7 @@ never changes a live voice unexpectedly.
 4. [partial] Integrate the local OpenVoiceChanger studio and manual model
    import. The service remains a separate process that must be started first.
 5. [x] Add the Hugging Face model catalog and demo viewer, plus Myinstants
-   discovery and individual sound import.
+   discovery, preview and multi-clip import.
 6. Add per-game profiles, hotkey conflict checks, audio-device recovery,
    backups/export, and performance/latency diagnostics.
 
