@@ -459,7 +459,7 @@ namespace Audiopad::Objects
             }
 
             auto rtn = *sound;
-            rtn.readFrames = sound->seekTo;
+            rtn.readFrames = sound->seekTo.load();
             rtn.readInMs = position;
             return rtn;
         }
