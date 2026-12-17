@@ -111,18 +111,18 @@ namespace nlohmann
         {
             j = {
                 {"sound", obj.sound},           {"id", obj.id},
-                {"length", obj.length},         {"paused", obj.paused.load()},
-                {"lengthInMs", obj.lengthInMs}, {"repeat", obj.repeat.load()},
-                {"readFrames", obj.readFrames}, {"readInMs", obj.readInMs.load()},
+                {"length", obj.length.load()},         {"paused", obj.paused.load()},
+                {"lengthInMs", obj.lengthInMs.load()}, {"repeat", obj.repeat.load()},
+                {"readFrames", obj.readFrames.load()}, {"readInMs", obj.readInMs.load()},
             };
         }
         static void from_json(const json &j, Audiopad::Objects::PlayingSound &obj)
         {
             j.at("id").get_to(obj.id);
             j.at("sound").get_to(obj.sound);
-            j.at("length").get_to(obj.length);
-            j.at("readFrames").get_to(obj.readFrames);
-            j.at("lengthInMs").get_to(obj.lengthInMs);
+            obj.length.store(j.at("length").get<std::uint64_t>());
+            obj.readFrames.store(j.at("readFrames").get<std::uint64_t>());
+            obj.lengthInMs.store(j.at("lengthInMs").get<std::uint64_t>());
 
             obj.paused.store(j.at("paused").get<bool>());
             obj.repeat.store(j.at("repeat").get<bool>());

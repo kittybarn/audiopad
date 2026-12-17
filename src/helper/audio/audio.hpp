@@ -30,9 +30,9 @@ namespace Audiopad
                 std::atomic<ma_decoder *> decoder;
             } raw;
 
-            std::uint64_t length = 0;
-            std::uint64_t lengthInMs = 0;
-            std::uint64_t readFrames = 0;
+            std::atomic<std::uint64_t> length = 0;
+            std::atomic<std::uint64_t> lengthInMs = 0;
+            std::atomic<std::uint64_t> readFrames = 0;
             std::uint64_t sampleRate = 0;
 
             std::atomic<bool> paused = false;
@@ -40,6 +40,8 @@ namespace Audiopad
             std::atomic<bool> shouldSeek = false;
             std::atomic<std::uint64_t> seekTo = 0;
             std::atomic<std::uint64_t> readInMs = 0;
+            std::atomic<ma_uint32> requestedOutputSampleRate = 0;
+            std::atomic<bool> shouldChangePitch = false;
 
             Sound sound;
             std::uint32_t id;
@@ -68,6 +70,7 @@ namespace Audiopad
 
             std::vector<AudioDevice> getAudioDevices();
             std::vector<Objects::PlayingSound> getPlayingSounds();
+            void setSoundboardPitch(int semitones);
 
 #if defined(_WIN32)
             std::optional<AudioDevice> getAudioDevice(const std::string &);

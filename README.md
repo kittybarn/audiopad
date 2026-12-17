@@ -70,7 +70,8 @@ AudioPad's mic setup uses one VB-Audio Cable route. Choose your physical microph
 
 `Numpad -` and `Numpad +` lower or raise pitch by one semitone; `Numpad *`
 resets it. Settings choose whether these controls target soundboard clips or the
-OpenVoiceChanger stream. Soundboard pitch applies to clips started afterward.
+OpenVoiceChanger stream. Soundboard pitch changes apply to clips that are
+already playing and to clips started afterward.
 
 ### Optional AI voice conversion
 

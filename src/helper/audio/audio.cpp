@@ -99,15 +99,18 @@ namespace Audiopad::Objects
             return std::nullopt;
         }
 
-        // Match the decoder to the actual output format. A lower decoder rate
-        // played at the device rate raises pitch and shortens playback; a
-        // higher decoder rate lowers pitch. This applies to new clips only.
-        // On Windows WASAPI shared mode, device->sampleRate is often 48000Hz while MP3s are 44100Hz.
-        // Re-initializing the decoder enables miniaudio's internal resampling.
+        // Match the decoder to the output format. Its resampler stays available
+        // even when the selected rate matches the source, so a later pitch
+        // change can update a clip without reopening it.
         const int pitchSemitones = std::clamp(Globals::gSettings.soundboardPitchSemitones, -12, 12);
         const double pitchRatio = std::pow(2.0, static_cast<double>(pitchSemitones) / 12.0);
-        const auto decoderSampleRate = static_cast<ma_uint32>(std::max(
-            8000.0, std::round(static_cast<double>(device->sampleRate) / pitchRatio)));
+        const auto desiredDecoderSampleRate = static_cast<ma_uint32>(std::clamp(
+            std::round(static_cast<double>(device->sampleRate) / pitchRatio), 8000.0, 192000.0));
+        const auto sourceSampleRate = decoder->outputSampleRate;
+        const bool forceDynamicResampler = desiredDecoderSampleRate == sourceSampleRate;
+        const auto decoderSampleRate = forceDynamicResampler
+            ? desiredDecoderSampleRate + 1
+            : desiredDecoderSampleRate;
         if (decoder->outputFormat != device->playback.format ||
             decoder->outputChannels != device->playback.channels ||
             decoder->outputSampleRate != decoderSampleRate)
@@ -127,8 +130,24 @@ namespace Audiopad::Objects
                 delete device;
                 return std::nullopt;
             }
-            ma_decoder_get_length_in_pcm_frames(decoder, &length_in_pcm_frames);
         }
+
+        if (forceDynamicResampler)
+        {
+            if (!decoder->converter.hasResampler ||
+                ma_data_converter_set_rate(&decoder->converter, decoder->converter.sampleRateIn,
+                                           desiredDecoderSampleRate) != MA_SUCCESS)
+            {
+                Fancy::fancy.logTime().warning() << "Could not prepare live pitch resampling for " << sound.path
+                                                 << std::endl;
+            }
+            else
+            {
+                decoder->outputSampleRate = desiredDecoderSampleRate;
+                decoder->converter.sampleRateOut = desiredDecoderSampleRate;
+            }
+        }
+        ma_decoder_get_length_in_pcm_frames(decoder, &length_in_pcm_frames);
 
         if (playbackDevice)
         {
@@ -174,8 +193,9 @@ namespace Audiopad::Objects
         pSound->raw.decoder = decoder;
         pSound->length = length_in_pcm_frames;
         pSound->sampleRate = device->sampleRate;
+        pSound->requestedOutputSampleRate = desiredDecoderSampleRate;
         pSound->playbackDevice = playbackDevice ? *playbackDevice : defaultPlayback;
-        pSound->lengthInMs = static_cast<std::uint64_t>(static_cast<double>(pSound->length) /
+        pSound->lengthInMs = static_cast<std::uint64_t>(static_cast<double>(pSound->length.load()) /
                                                         static_cast<double>(device->sampleRate) * 1000);
 
         playingSounds->emplace(soundId, pSound);
@@ -355,17 +375,18 @@ namespace Audiopad::Objects
     }
     void Audio::onSoundProgressed(PlayingSound *sound, std::uint64_t frames)
     {
-        sound->readFrames += frames;
+        sound->readFrames.fetch_add(frames);
         sound->buffer += frames;
 
         // Emit updates roughly every 100ms for smooth progress tracking
         if (sound->buffer >= (sound->sampleRate / 10))
         {
-            if (sound->length > 0)
+            const auto length = sound->length.load();
+            if (length > 0)
             {
                 sound->readInMs = static_cast<std::uint64_t>(
-                    (static_cast<double>(sound->readFrames) / static_cast<double>(sound->length)) *
-                    static_cast<double>(sound->lengthInMs));
+                    (static_cast<double>(sound->readFrames.load()) / static_cast<double>(length)) *
+                    static_cast<double>(sound->lengthInMs.load()));
             }
 
             if (Globals::gGui)
@@ -380,10 +401,11 @@ namespace Audiopad::Objects
     {
         sound->shouldSeek = false;
         sound->readFrames = frame;
-        if (sound->length > 0)
+        const auto length = sound->length.load();
+        if (length > 0)
         {
-            sound->readInMs = static_cast<std::uint64_t>((static_cast<double>(frame) / static_cast<double>(sound->length)) *
-                                                         static_cast<double>(sound->lengthInMs));
+            sound->readInMs = static_cast<std::uint64_t>((static_cast<double>(frame) / static_cast<double>(length)) *
+                                                         static_cast<double>(sound->lengthInMs.load()));
         }
         else
         {
@@ -402,20 +424,22 @@ namespace Audiopad::Objects
         auto sound = findPlayingSound(*scoped, soundId);
         if (sound)
         {
-            if (sound->lengthInMs > 0)
+            const auto lengthInMs = sound->lengthInMs.load();
+            const auto length = sound->length.load();
+            if (lengthInMs > 0)
             {
                 sound->seekTo =
-                    static_cast<std::uint64_t>((static_cast<double>(position) / static_cast<double>(sound->lengthInMs)) *
-                                               static_cast<double>(sound->length));
+                    static_cast<std::uint64_t>((static_cast<double>(position) / static_cast<double>(lengthInMs)) *
+                                               static_cast<double>(length));
             }
             else
             {
                 sound->seekTo = 0;
             }
 
-            if (sound->seekTo > sound->length)
+            if (sound->seekTo > length)
             {
-                sound->seekTo = sound->length;
+                sound->seekTo = length;
             }
 
             if (sound->paused.load())
@@ -456,6 +480,34 @@ namespace Audiopad::Objects
         if (!sound->raw.decoder)
         {
             return;
+        }
+
+        if (sound->shouldChangePitch.exchange(false))
+        {
+            auto *decoder = sound->raw.decoder.load();
+            const auto outputSampleRate = sound->requestedOutputSampleRate.load();
+            if (decoder && outputSampleRate > 0 && decoder->converter.hasResampler &&
+                ma_data_converter_set_rate(&decoder->converter, decoder->converter.sampleRateIn,
+                                           outputSampleRate) == MA_SUCCESS)
+            {
+                const auto oldLength = sound->length.load();
+                const double progress = oldLength > 0
+                    ? std::clamp(static_cast<double>(sound->readFrames.load()) / static_cast<double>(oldLength), 0.0, 1.0)
+                    : 0.0;
+                decoder->outputSampleRate = outputSampleRate;
+                decoder->converter.sampleRateOut = outputSampleRate;
+
+                ma_uint64 newLength = 0;
+                if (ma_decoder_get_length_in_pcm_frames(decoder, &newLength) == MA_SUCCESS && newLength > 0)
+                {
+                    sound->length = newLength;
+                    sound->lengthInMs = static_cast<std::uint64_t>(
+                        static_cast<double>(newLength) / static_cast<double>(sound->sampleRate) * 1000.0);
+                    sound->readFrames = static_cast<std::uint64_t>(progress * static_cast<double>(newLength));
+                    sound->readInMs = static_cast<std::uint64_t>(progress * static_cast<double>(sound->lengthInMs.load()));
+                }
+                sound->buffer = 0;
+            }
         }
 
         // Apply pending seek BEFORE reading new frames to prevent reading/playing stale audio!
@@ -582,6 +634,24 @@ namespace Audiopad::Objects
 
         return rtn;
     }
+    void Audio::setSoundboardPitch(int semitones)
+    {
+        const double pitchRatio = std::pow(2.0, static_cast<double>(std::clamp(semitones, -12, 12)) / 12.0);
+        auto scoped = playingSounds.scoped();
+        for (const auto &entry : *scoped)
+        {
+            const auto &sound = entry.second;
+            if (!sound || !sound->raw.decoder || sound->sampleRate == 0)
+            {
+                continue;
+            }
+
+            const auto outputSampleRate = static_cast<ma_uint32>(std::clamp(
+                std::round(static_cast<double>(sound->sampleRate) / pitchRatio), 8000.0, 192000.0));
+            sound->requestedOutputSampleRate = outputSampleRate;
+            sound->shouldChangePitch = true;
+        }
+    }
     PlayingSound::PlayingSound(const PlayingSound &other)
     {
         if (&other == this)
@@ -589,9 +659,9 @@ namespace Audiopad::Objects
             return;
         }
 
-        length = other.length;
-        lengthInMs = other.lengthInMs;
-        readFrames = other.readFrames;
+        length = other.length.load();
+        lengthInMs = other.lengthInMs.load();
+        readFrames = other.readFrames.load();
         sampleRate = other.sampleRate;
 
         id = other.id;
@@ -603,6 +673,8 @@ namespace Audiopad::Objects
         repeat.store(other.repeat);
         readInMs.store(other.readInMs);
         shouldSeek.store(other.shouldSeek);
+        requestedOutputSampleRate.store(other.requestedOutputSampleRate);
+        shouldChangePitch.store(other.shouldChangePitch);
 
         raw.device.store(other.raw.device);
         raw.decoder.store(other.raw.decoder);
@@ -615,9 +687,9 @@ namespace Audiopad::Objects
             return *this;
         }
 
-        length = other.length;
-        lengthInMs = other.lengthInMs;
-        readFrames = other.readFrames;
+        length = other.length.load();
+        lengthInMs = other.lengthInMs.load();
+        readFrames = other.readFrames.load();
         sampleRate = other.sampleRate;
 
         id = other.id;
@@ -629,6 +701,8 @@ namespace Audiopad::Objects
         repeat.store(other.repeat);
         readInMs.store(other.readInMs);
         shouldSeek.store(other.shouldSeek);
+        requestedOutputSampleRate.store(other.requestedOutputSampleRate);
+        shouldChangePitch.store(other.shouldChangePitch);
 
         raw.device.store(other.raw.device);
         raw.decoder.store(other.raw.decoder);

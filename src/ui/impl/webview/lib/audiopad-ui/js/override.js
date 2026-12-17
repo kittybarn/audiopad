@@ -2877,7 +2877,7 @@ function renderPitchControlsPanel() {
           <button class="btn-primary" title="Numpad *: reset pitch" onclick="handlePitchControl('reset')">Reset</button>
         </div>
       </div>
-      <span class="checkbox-desc">Global Numpad − / + changes one semitone; Numpad * resets the selected target. Soundboard changes apply to clips started afterward. Voice pitch needs a running OpenVoiceChanger stream.</span>
+      <span class="checkbox-desc">Global Numpad − / + changes one semitone; Numpad * resets the selected target. Soundboard pitch updates active clips and new clips. Voice pitch needs a running OpenVoiceChanger stream.</span>
     </div>
   `;
 }

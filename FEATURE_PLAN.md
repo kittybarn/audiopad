@@ -20,8 +20,9 @@ never changes a live voice unexpectedly.
   virtual mic outputs are filtered out of AudioPad's output selection.
 - `Numpad .` stops soundboards without stopping live mic passthrough.
 - `Numpad -`, `Numpad +`, and `Numpad *` lower, raise, and reset pitch. Settings
-  choose the soundboard or voice stream as the target. Soundboard pitch applies
-  to newly started clips; the voice target synchronizes with the local engine.
+  choose the soundboard or voice stream as the target. Soundboard pitch updates
+  active clips and applies to newly started clips; voice pitch synchronizes
+  with the local engine.
 - The Windows settings panel can disable raw mic loopback while OpenVoiceChanger
   is in use, then open the local studio with the selected mic and shared cable
   endpoint and saved pitch preselected. OpenVoiceChanger remains a separate
@@ -66,9 +67,8 @@ never changes a live voice unexpectedly.
 
 1. [x] Consolidate microphone and soundboard output onto one shared mic
    endpoint without changing speaker outputs; retain a safe rollback path.
-2. [partial] Add live pitch changes for already-playing clips and polish the
-   voice/soundboard target controls. Voice pitch updates live; soundboard pitch
-   currently applies to newly started clips.
+2. [x] Add live pitch changes for already-playing clips and polish the
+   voice/soundboard target controls.
 3. [partial] Use OpenVoiceChanger's DSP effects and voice presets through its
    local studio; direct in-process monitor integration remains future work.
 4. [partial] Integrate the local OpenVoiceChanger studio and manual model
