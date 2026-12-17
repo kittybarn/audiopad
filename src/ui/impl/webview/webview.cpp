@@ -286,6 +286,9 @@ namespace Audiopad::Objects
             Fancy::fancy.logTime().failure() << "Windows Sound Backend not found" << std::endl;
             return "backend_not_found";
         }));
+        webview->expose(Webview::Function("getMicInjectionOutputDevice", []() -> std::string {
+            return Globals::gWinSound ? Globals::gWinSound->getMicInjectionOutputName() : std::string{};
+        }));
         webview->expose(Webview::Function(
             "getRecordingDevices", []() -> std::pair<std::vector<RecordingDevice>, std::optional<RecordingDevice>> {
                 if (Globals::gWinSound)

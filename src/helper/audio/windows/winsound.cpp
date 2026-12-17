@@ -761,6 +761,16 @@ namespace Audiopad
 
             return "failed";
         }
+        std::string WinSound::getMicInjectionOutputName()
+        {
+            if (!defaultRecordingDevice)
+            {
+                return {};
+            }
+
+            const auto playbackDevice = getPlaybackDevice(defaultRecordingDevice->getDevicePlayingThrough());
+            return playbackDevice ? playbackDevice->getName() : std::string{};
+        }
         std::optional<RecordingDevice> WinSound::getMic()
         {
             return defaultRecordingDevice;

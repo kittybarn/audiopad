@@ -78,6 +78,7 @@ namespace Audiopad
 
           protected:
             virtual bool toggleSoundPlayback();
+            virtual void stopSoundboards(bool = false);
             virtual void stopSounds(bool = false);
             virtual bool stopSound(const std::uint32_t &);
 

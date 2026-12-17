@@ -1,6 +1,9 @@
 #include "hotkeys.hpp"
 #include <core/global/globals.hpp>
 #include <cstdint>
+#if defined(_WIN32)
+#include <Windows.h>
+#endif
 
 namespace Audiopad
 {
@@ -114,6 +117,20 @@ namespace Audiopad
 
             if (notify)
             {
+                return;
+            }
+
+            const bool stopAllKey = pressedKeys.size() == 1 &&
+#if defined(_WIN32)
+                                    key == VK_DECIMAL;
+#elif defined(__linux__)
+                                    getKeyName(key) == "KP_Decimal";
+#else
+                                    false;
+#endif
+            if (stopAllKey)
+            {
+                Globals::gGui->stopSoundboards();
                 return;
             }
 

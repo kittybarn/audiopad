@@ -61,6 +61,12 @@ Audiopad is split into two major component layers to maximize performance while 
 * **Global Hotkey Assignment**: Map standard or complex key combinations to sound triggers so you can play clips in-game without alt-tabbing.
 * **Responsive Control Dock**: Keep track of currently playing audio clips, pause, adjust master speed, or trigger an emergency "Stop All" using the bottom-docked dashboard.
 
+### Mic injection on Windows
+
+AudioPad's mic setup uses one VB-Audio Cable route. Choose your physical microphone and configure the route in Settings; AudioPad then selects that same cable endpoint for soundboard injection. The Windows speaker output remains on its current default. Chat or game apps use the cable's recording endpoint as their microphone input.
+
+`Numpad .` stops all soundboard clips while leaving live audio passthrough running. The existing configurable stop hotkey remains available.
+
 ---
 
 ## 💻 Contribution Guide

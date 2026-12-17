@@ -1,4 +1,6 @@
 #include "ui.hpp"
+#include <algorithm>
+#include <cctype>
 #include <core/global/globals.hpp>
 #include <cstdint>
 #include <fancy.hpp>
@@ -12,8 +14,51 @@
 
 namespace Audiopad::Objects
 {
+    namespace
+    {
+#if defined(_WIN32)
+        bool isVirtualMicOutput(const std::string &name)
+        {
+            auto normalized = name;
+            std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+                           [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+
+            return normalized.find("vb-audio") != std::string::npos ||
+                   normalized.find("voicemeeter") != std::string::npos ||
+                   normalized.find("virtual audio cable") != std::string::npos ||
+                   (normalized.find("cable") != std::string::npos &&
+                    (normalized.find("input") != std::string::npos || normalized.find("output") != std::string::npos));
+        }
+
+        std::vector<std::string> keepSingleVirtualMicOutput(const std::vector<std::string> &outputs)
+        {
+            bool keptVirtualMicOutput = false;
+            std::vector<std::string> filteredOutputs;
+            filteredOutputs.reserve(outputs.size());
+            for (const auto &output : outputs)
+            {
+                if (!isVirtualMicOutput(output) || !keptVirtualMicOutput)
+                {
+                    filteredOutputs.push_back(output);
+                    keptVirtualMicOutput = keptVirtualMicOutput || isVirtualMicOutput(output);
+                }
+                else
+                {
+                    Fancy::fancy.logTime().warning()
+                        << "Keeping one virtual microphone output; removed additional virtual cable route: " << output
+                        << std::endl;
+                }
+            }
+            return filteredOutputs;
+        }
+#endif
+    } // namespace
+
     void Window::setup()
     {
+#if defined(_WIN32)
+        Globals::gSettings.outputs = keepSingleVirtualMicOutput(Globals::gSettings.outputs);
+#endif
         NFD::Init();
         Globals::gHotKeys.init();
         for (auto &tab : Globals::gData.getTabs())
@@ -516,7 +561,7 @@ namespace Audiopad::Objects
 
         return stoppedAny;
     }
-    void Window::stopSounds(bool sync)
+    void Window::stopSoundboards(bool sync)
     {
         if (!sync)
         {
@@ -529,6 +574,11 @@ namespace Audiopad::Objects
 
         onAllSoundsFinished();
         groupedSounds->clear();
+    }
+
+    void Window::stopSounds(bool sync)
+    {
+        stopSoundboards(sync);
 
 #if defined(__linux__)
         if (Globals::gAudioBackend)
@@ -594,6 +644,9 @@ namespace Audiopad::Objects
     }
     Settings Window::changeSettings(Settings settings)
     {
+#if defined(_WIN32)
+        settings.outputs = keepSingleVirtualMicOutput(settings.outputs);
+#endif
         auto oldSettings = Globals::gSettings;
         Globals::gSettings = settings;
 

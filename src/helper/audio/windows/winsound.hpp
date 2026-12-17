@@ -72,6 +72,7 @@ namespace Audiopad
             bool isVBCableProperlySetup();
             bool isVBCableInstalled();
             std::string setupVBCable(const std::optional<RecordingDevice> &);
+            std::string getMicInjectionOutputName();
 
             std::optional<RecordingDevice> getMic();
 

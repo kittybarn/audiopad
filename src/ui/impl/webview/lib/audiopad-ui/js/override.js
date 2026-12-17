@@ -1176,6 +1176,9 @@ async function toggleOutputDevice(deviceName) {
     if (outputs.includes(deviceName)) {
       outputs = outputs.filter(name => name !== deviceName);
     } else {
+      if (isVirtualMicOutput(deviceName)) {
+        outputs = outputs.filter(name => !isVirtualMicOutput(name));
+      }
       outputs.push(deviceName);
     }
   } else {
@@ -1185,12 +1188,35 @@ async function toggleOutputDevice(deviceName) {
   loadSettingsAssets(); // Refresh settings inputs
 }
 
+function isVirtualMicOutput(name) {
+  return /vb-audio|voicemeeter|virtual audio cable|(cable).*(input|output)/i.test(name);
+}
+
 async function handleSelectOutputDevice(deviceName) {
   await updateSetting('outputs', [deviceName]);
   if (window.getOutputs) {
     state.outputDevices = await window.getOutputs();
   }
   renderApp();
+}
+
+async function routeSoundboardToMicEndpoint() {
+  if (!window.getMicInjectionOutputDevice || !window.getOutputs) return false;
+
+  const endpointName = await window.getMicInjectionOutputDevice();
+  if (!endpointName) {
+    showToast("Mic routing is configured, but its single output endpoint was not found.", "warning");
+    return false;
+  }
+
+  state.outputDevices = (await window.getOutputs()) || [];
+  if (!state.outputDevices.some(device => device.name === endpointName)) {
+    showToast("The selected mic endpoint is missing from playback devices.", "warning");
+    return false;
+  }
+
+  await updateSetting('outputs', [endpointName]);
+  return true;
 }
 
 async function handleVBCableSetup() {
@@ -1225,7 +1251,11 @@ async function handleVBCableSetup() {
 
     const res = await window.setupVBCable(micGuid);
     if (res === "ok" || res === true) {
-      showToast("VB-Cable configured successfully!", "success");
+      const routeReady = await routeSoundboardToMicEndpoint();
+      showToast(
+        routeReady ? "One mic route is active; speaker output stays on its current default." : "Mic configured; select its output endpoint in Settings.",
+        routeReady ? "success" : "warning"
+      );
     } else if (res === "vb_cable_not_installed") {
       showToast("VB-Audio Virtual Cable not found. Opening download page...", "info");
       if (window.openUrl) {
@@ -1269,7 +1299,11 @@ async function handleMicOverrideChange(micGuid) {
 
     const res = await window.setupVBCable(micGuid);
     if (res === "ok" || res === true) {
-      showToast(`Microphone override set to: ${devName}`, 'success');
+      const routeReady = await routeSoundboardToMicEndpoint();
+      showToast(
+        routeReady ? `One mic route is active for: ${devName}` : `Microphone override set to: ${devName}; select its output endpoint in Settings.`,
+        routeReady ? 'success' : 'warning'
+      );
     } else if (res === "vb_cable_not_installed") {
       showToast("VB-Audio Cable is not installed. Opening download page...", "info");
       if (window.openUrl) {
@@ -2371,7 +2405,7 @@ function renderViewContent(soundsList, isFolderView, activeTab) {
               <input type="checkbox" ${state.settings.allowMultipleOutputs ? 'checked' : ''} onchange="updateSetting('allowMultipleOutputs', this.checked)">
               <div class="checkbox-label-wrapper">
                 <span class="checkbox-title">Allow multi-device routing</span>
-                <span class="checkbox-desc">Output sound streams to multiple output targets concurrently.</span>
+                <span class="checkbox-desc">Use multiple destinations when needed. Only one virtual microphone route is allowed; speaker outputs stay unchanged.</span>
               </div>
             </label>
             <label class="checkbox-row">
@@ -2474,7 +2508,7 @@ function renderOsSettingsPanel() {
                 <span style="font-size: 16px;">⚠️</span>
                 <div>
                   <div style="font-size: 11.5px; font-weight: 600; color: var(--color-warning);">VB-Audio Cable Not Detected</div>
-                  <div style="font-size: 10.5px; color: var(--color-secondary);">Install driver to route soundboard audio into microphone.</div>
+                  <div style="font-size: 10.5px; color: var(--color-secondary);">One shared virtual mic endpoint routes your mic and soundboard audio. Speaker output stays unchanged.</div>
                 </div>
               </div>
               <button class="btn-primary" style="padding: 5px 10px; font-size: 11px;" onclick="window.openUrl && window.openUrl('https://vb-audio.com/Cable/')">
@@ -2493,8 +2527,8 @@ function renderOsSettingsPanel() {
               </div>
               <span class="checkbox-desc">
                 ${isSetup && selectedName 
-                  ? `Routing <strong>${selectedName}</strong> audio stream to VB-Cable.` 
-                  : (isInstalled ? `Routes microphone audio to virtual cable output.` : `Requires free VB-Audio Virtual Cable driver.`)}
+                  ? `Using <strong>${selectedName}</strong> with one shared VB-Cable microphone route.` 
+                  : (isInstalled ? `Routes microphone and soundboard audio through one virtual mic endpoint.` : `Requires one free VB-Audio Virtual Cable driver.`)}
               </span>
             </div>
             <button class="btn-primary" style="padding: 5px 10px; font-size: 11px; ${isSetup ? 'background-color: var(--bg-surface); border: 1px solid var(--border-color); color: var(--color-primary);' : ''}" onclick="handleVBCableSetup()">
