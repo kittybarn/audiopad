@@ -93,15 +93,22 @@ namespace Audiopad
                 enumerator->GetDefaultAudioEndpoint(eCapture, eMultimedia, &defaultDevice);
                 defaultRecordingDevice = RecordingDevice(defaultDevice);
 
-                // Recover the physical mic assigned to the single VB-Audio route, even when
-                // voice processing has disabled Windows' raw-mic listen-through.
-                for (const auto &recordingDevice : getRecordingDevices())
+                // Keep Windows' current default physical mic. Recover an existing
+                // route only when the default itself is a virtual mic endpoint.
+                // Otherwise an old, non-default mic route could override the user's
+                // current Windows default on every launch.
+                const bool defaultIsVirtualMic = defaultRecordingDevice &&
+                                                 defaultRecordingDevice->getName().find("VB-Audio") != std::string::npos;
+                if (defaultIsVirtualMic || !defaultRecordingDevice)
                 {
-                    auto device = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
-                    if (device && isVBCableDeviceName(device->getName()))
+                    for (const auto &recordingDevice : getRecordingDevices())
                     {
-                        defaultRecordingDevice = recordingDevice;
-                        break;
+                        auto device = getPlaybackDevice(recordingDevice.getDevicePlayingThrough());
+                        if (device && isVBCableDeviceName(device->getName()))
+                        {
+                            defaultRecordingDevice = recordingDevice;
+                            break;
+                        }
                     }
                 }
 
@@ -581,12 +588,9 @@ namespace Audiopad
         {
             std::string lower = name;
             std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            return (lower.find("vb-audio") != std::string::npos ||
-                    lower.find("cable input") != std::string::npos ||
-                    lower.find("cable output") != std::string::npos ||
-                    lower.find("virtual cable") != std::string::npos ||
-                    lower.find("vb-cable") != std::string::npos ||
-                    lower.find("voicemeeter") != std::string::npos);
+            return lower.find("vb-audio virtual cable") != std::string::npos &&
+                   (lower.find("cable input") != std::string::npos ||
+                    lower.find("cable output") != std::string::npos);
         }
 
         bool WinSound::isVBCableInstalled()

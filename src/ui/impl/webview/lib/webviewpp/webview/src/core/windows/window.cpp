@@ -196,6 +196,39 @@ HRESULT Webview::Window::Window::onControllerCreated(ICoreWebView2Controller *co
         }).Get(),
         &navigationCompleted);
 
+    EventRegistrationToken permissionRequested;
+    webViewWindow->add_PermissionRequested(
+        Microsoft::WRL::Callback<ICoreWebView2PermissionRequestedEventHandler>(
+            [](ICoreWebView2 *, ICoreWebView2PermissionRequestedEventArgs *args) -> HRESULT {
+                COREWEBVIEW2_PERMISSION_KIND kind{};
+                if (FAILED(args->get_PermissionKind(&kind)) || kind != COREWEBVIEW2_PERMISSION_KIND_MICROPHONE)
+                {
+                    return S_OK;
+                }
+
+                LPWSTR rawUri = nullptr;
+                if (FAILED(args->get_Uri(&rawUri)) || !rawUri)
+                {
+                    return S_OK;
+                }
+
+                const std::wstring uri(rawUri);
+                CoTaskMemFree(rawUri);
+                const auto matchesLocalOrigin = [&uri](const std::wstring &origin) {
+                    return uri == origin ||
+                           (uri.size() > origin.size() && uri.rfind(origin, 0) == 0 && uri[origin.size()] == L'/');
+                };
+                const bool localVoiceStudio = matchesLocalOrigin(L"http://127.0.0.1:8000") ||
+                                              matchesLocalOrigin(L"http://localhost:8000");
+                if (localVoiceStudio)
+                {
+                    return args->put_State(COREWEBVIEW2_PERMISSION_STATE_ALLOW);
+                }
+                return S_OK;
+            })
+            .Get(),
+        &permissionRequested);
+
 #if defined(WEBVIEW_EMBEDDED)
     webViewWindow->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     EventRegistrationToken webResourceRequested;

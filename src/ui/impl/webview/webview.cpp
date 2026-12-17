@@ -28,6 +28,9 @@ namespace Audiopad::Objects
     void WebView::setup()
     {
         Window::setup();
+        const std::wstring commandLine = GetCommandLineW();
+        const bool useVoiceStudioUI = std::getenv("VOICEPAD_OPENVOICECHANGER_UI") != nullptr ||
+                                      commandLine.find(L"--voicepad-openvoicechanger") != std::wstring::npos;
 
         if (Audiopad::Globals::gData.width < 1440)
         {
@@ -38,9 +41,9 @@ namespace Audiopad::Objects
             Audiopad::Globals::gData.height = 820;
         }
 
-        webview =
-            std::make_shared<Webview::Window>("Audiopad", Audiopad::Globals::gData.width, Audiopad::Globals::gData.height);
-        webview->setTitle("Audiopad");
+        webview = std::make_shared<Webview::Window>(useVoiceStudioUI ? "VoicePad" : "Audiopad",
+                                                     Audiopad::Globals::gData.width, Audiopad::Globals::gData.height);
+        webview->setTitle(useVoiceStudioUI ? "OpenVoiceChanger · VoicePad" : "Audiopad");
         webview->enableDevTools(std::getenv("AUDIOPAD_DEBUG") != nullptr);    // NOLINT
         webview->enableContextMenu(std::getenv("AUDIOPAD_DEBUG") != nullptr); // NOLINT
 
@@ -86,6 +89,13 @@ namespace Audiopad::Objects
         webview->setUrl("file:///embedded/" + path.string());
 #endif
 #else
+#if defined(_WIN32)
+        if (useVoiceStudioUI)
+        {
+            webview->setUrl("http://127.0.0.1:8000/?voicepad=1");
+        }
+        else
+#endif
         webview->setUrl("file://" + path.string());
 #endif
     }
@@ -108,6 +118,7 @@ namespace Audiopad::Objects
         }));
         webview->expose(Webview::Function("addTab", [this]() { return (addTab()); }));
         webview->expose(Webview::Function("getTabs", []() { return Globals::gData.getTabs(); }));
+        webview->expose(Webview::Function("getPlayingSounds", []() { return Globals::gAudio.getPlayingSounds(); }));
         webview->expose(Webview::Function("playSound", [this](std::uint32_t id) { return playSound(id); }));
         webview->expose(Webview::Function("stopSound", [this](std::uint32_t id) { return stopSound(id); }));
         webview->expose(Webview::Function(
