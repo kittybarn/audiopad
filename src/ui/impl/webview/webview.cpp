@@ -1,12 +1,14 @@
 #include "webview.hpp"
 #include <core/global/globals.hpp>
 #include <cstdint>
+#include <algorithm>
 #include <fancy.hpp>
 #include <filesystem>
 #include <helper/audio/linux/pulseaudio/pulseaudio.hpp>
 #include <helper/audio/windows/winsound.hpp>
 #include <helper/json/bindings.hpp>
 #include <helper/systeminfo/systeminfo.hpp>
+#include <helper/voice/voicebridge.hpp>
 #include <helper/version/check.hpp>
 #include <fstream>
 #include <helper/base64/base64.hpp>
@@ -98,6 +100,9 @@ namespace Audiopad::Objects
 #else
             return false;
 #endif
+        }));
+        webview->expose(Webview::Function("setVoicePitch", [](int semitones) {
+            return Helpers::sendVoicePitch(static_cast<float>(std::clamp(semitones, -12, 12)));
         }));
         webview->expose(Webview::Function("addTab", [this]() { return (addTab()); }));
         webview->expose(Webview::Function("getTabs", []() { return Globals::gData.getTabs(); }));
@@ -519,6 +524,9 @@ namespace Audiopad::Objects
     {
         webview->callFunction<void>(
             Webview::JavaScriptFunction("window.getStore().commit", "setSettings", Globals::gSettings));
+        webview->callFunction<void>(Webview::JavaScriptFunction(
+            "window.syncPitchSettings", Globals::gSettings.soundboardPitchSemitones,
+            Globals::gSettings.voicePitchSemitones, Globals::gSettings.pitchTargetVoice));
     }
     void WebView::onAllSoundsFinished()
     {

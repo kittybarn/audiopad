@@ -1,6 +1,9 @@
 #include "hotkeys.hpp"
 #include <core/global/globals.hpp>
 #include <cstdint>
+#include <algorithm>
+#include <atomic>
+#include <helper/voice/voicebridge.hpp>
 #if defined(_WIN32)
 #include <Windows.h>
 #endif
@@ -118,6 +121,41 @@ namespace Audiopad
             if (notify)
             {
                 return;
+            }
+
+            if (pressedKeys.size() == 1)
+            {
+                int pitchAction = 0;
+#if defined(_WIN32)
+                if (key == VK_SUBTRACT) pitchAction = -1;
+                else if (key == VK_ADD) pitchAction = 1;
+                else if (key == VK_MULTIPLY) pitchAction = 2;
+#elif defined(__linux__)
+                const auto keyName = getKeyName(key);
+                if (keyName == "KP_Subtract") pitchAction = -1;
+                else if (keyName == "KP_Add") pitchAction = 1;
+                else if (keyName == "KP_Multiply") pitchAction = 2;
+#endif
+                if (pitchAction != 0)
+                {
+                    auto &pitch = Globals::gSettings.pitchTargetVoice ? Globals::gSettings.voicePitchSemitones :
+                                                                       Globals::gSettings.soundboardPitchSemitones;
+                    pitch = pitchAction == 2 ? 0 : std::clamp(pitch + pitchAction, -12, 12);
+                    if (Globals::gSettings.pitchTargetVoice)
+                    {
+                        static std::atomic<std::uint64_t> voicePitchRequest{1};
+                        const auto requestId = 0xF000000000000000ull + voicePitchRequest.fetch_add(1);
+                        const auto voicePitch = pitch;
+                        Globals::gQueue.push_unique(requestId, [voicePitch] {
+                            Helpers::sendVoicePitch(static_cast<float>(voicePitch));
+                        });
+                    }
+                    if (Globals::gGui)
+                    {
+                        Globals::gGui->onSettingsChanged();
+                    }
+                    return;
+                }
             }
 
             const bool stopAllKey = pressedKeys.size() == 1 &&

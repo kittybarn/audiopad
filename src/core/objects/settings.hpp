@@ -29,6 +29,9 @@ namespace Audiopad
             bool useAsDefaultDevice = false;
             bool muteDuringPlayback = false;
             bool voiceProcessingActive = false;
+            bool pitchTargetVoice = false;
+            int soundboardPitchSemitones = 0;
+            int voicePitchSemitones = 0;
             bool allowOverlapping = true;
             bool minimizeToTray = false;
             bool tabHotkeysOnly = false;

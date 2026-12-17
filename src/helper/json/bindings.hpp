@@ -151,6 +151,9 @@ namespace nlohmann
                 {"allowOverlapping", obj.allowOverlapping},
                 {"muteDuringPlayback", obj.muteDuringPlayback},
                 {"voiceProcessingActive", obj.voiceProcessingActive},
+                {"pitchTargetVoice", obj.pitchTargetVoice},
+                {"soundboardPitchSemitones", obj.soundboardPitchSemitones},
+                {"voicePitchSemitones", obj.voicePitchSemitones},
                 {"useAsDefaultDevice", obj.useAsDefaultDevice},
                 {"allowMultipleOutputs", obj.allowMultipleOutputs},
             };
@@ -216,6 +219,9 @@ namespace nlohmann
             get_to_safe(j, "useAsDefaultDevice", obj.useAsDefaultDevice);
             get_to_safe(j, "muteDuringPlayback", obj.muteDuringPlayback);
             get_to_safe(j, "voiceProcessingActive", obj.voiceProcessingActive);
+            get_to_safe(j, "pitchTargetVoice", obj.pitchTargetVoice);
+            get_to_safe(j, "soundboardPitchSemitones", obj.soundboardPitchSemitones);
+            get_to_safe(j, "voicePitchSemitones", obj.voicePitchSemitones);
             get_to_safe(j, "allowMultipleOutputs", obj.allowMultipleOutputs);
         }
     };

@@ -1,5 +1,6 @@
 #include "audio.hpp"
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <core/global/globals.hpp>
 #include <fancy.hpp>
@@ -98,16 +99,21 @@ namespace Audiopad::Objects
             return std::nullopt;
         }
 
-        // Ensure decoder matches the actual initialized device format, channels, and sample rate.
+        // Match the decoder to the actual output format. A lower decoder rate
+        // played at the device rate raises pitch and shortens playback; a
+        // higher decoder rate lowers pitch. This applies to new clips only.
         // On Windows WASAPI shared mode, device->sampleRate is often 48000Hz while MP3s are 44100Hz.
-        // Re-initializing the decoder with the device's format enables miniaudio's high-quality
-        // internal resampling so MP3s play at normal speed and do not cut off before completion.
+        // Re-initializing the decoder enables miniaudio's internal resampling.
+        const int pitchSemitones = std::clamp(Globals::gSettings.soundboardPitchSemitones, -12, 12);
+        const double pitchRatio = std::pow(2.0, static_cast<double>(pitchSemitones) / 12.0);
+        const auto decoderSampleRate = static_cast<ma_uint32>(std::max(
+            8000.0, std::round(static_cast<double>(device->sampleRate) / pitchRatio)));
         if (decoder->outputFormat != device->playback.format ||
             decoder->outputChannels != device->playback.channels ||
-            decoder->outputSampleRate != device->sampleRate)
+            decoder->outputSampleRate != decoderSampleRate)
         {
             ma_decoder_uninit(decoder);
-            auto decoderConfig = ma_decoder_config_init(device->playback.format, device->playback.channels, device->sampleRate);
+            auto decoderConfig = ma_decoder_config_init(device->playback.format, device->playback.channels, decoderSampleRate);
 #if defined(_WIN32)
             res = ma_decoder_init_file_w(widen(sound.path).c_str(), &decoderConfig, decoder);
 #else

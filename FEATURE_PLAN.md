@@ -20,11 +20,15 @@ unexpectedly.
   VB-Audio Cable endpoint. The speaker default stays unchanged, and additional
   virtual mic outputs are filtered out of AudioPad's output selection.
 - `Numpad .` stops soundboards without stopping live mic passthrough.
+- `Numpad -`, `Numpad +`, and `Numpad *` lower, raise, and reset pitch. Settings
+  choose the soundboard or voice stream as the target. Soundboard pitch applies
+  to newly started clips; the voice target synchronizes with the local engine.
 - The Windows settings panel can disable raw mic loopback while OpenVoiceChanger
   is in use, then open the local studio with the selected mic and shared cable
-  endpoint preselected. OpenVoiceChanger remains a separate process for now.
-- Pitch hotkeys, standard voice effects inside AudioPad, model catalog, and
-  Myinstants importing remain follow-up work described below.
+  endpoint and saved pitch preselected. OpenVoiceChanger remains a separate
+  process for now.
+- Standard voice effects inside AudioPad, the model catalog, and Myinstants
+  importing remain follow-up work described below.
 
 ## Product shape
 
@@ -58,7 +62,7 @@ unexpectedly.
 
 1. Consolidate microphone, soundboard, and voice output onto one shared mic
    endpoint without changing speaker outputs; retain a safe rollback path.
-2. Finish the global hotkey set and separate voice/soundboard pitch targets.
+2. Add live pitch changes for already-playing clips and polish the voice/soundboard target controls.
 3. Add DSP voice presets and a low-latency monitor path.
 4. Integrate the local OpenVoiceChanger engine and manual model import.
 5. Add the model catalog and demo viewer, then Myinstants discovery/import.

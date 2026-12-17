@@ -70,6 +70,9 @@ let state = {
     useAsDefaultDevice: false,
     muteDuringPlayback: false,
     voiceProcessingActive: false,
+    pitchTargetVoice: false,
+    soundboardPitchSemitones: 0,
+    voicePitchSemitones: 0,
     allowOverlapping: true,
     minimizeToTray: false,
     tabHotkeysOnly: false,
@@ -1175,6 +1178,25 @@ async function updateSetting(key, val) {
   }
 }
 
+async function handlePitchControl(action) {
+  const voiceTarget = !!state.settings.pitchTargetVoice;
+  const key = voiceTarget ? 'voicePitchSemitones' : 'soundboardPitchSemitones';
+  const current = Math.max(-12, Math.min(12, Number(state.settings[key]) || 0));
+  const next = action === 'reset' ? 0 : Math.max(-12, Math.min(12, current + (action === 'up' ? 1 : -1)));
+  await updateSetting(key, next);
+
+  if (voiceTarget && window.setVoicePitch) {
+    const delivered = await window.setVoicePitch(next);
+    if (!delivered) {
+      showToast('Voice pitch saved. Start OpenVoiceChanger to apply it to a live voice.', 'info');
+    }
+  }
+}
+
+async function handlePitchTargetChange(target) {
+  await updateSetting('pitchTargetVoice', target === 'voice');
+}
+
 async function handleVoiceProcessingToggle(enabled) {
   await updateSetting('voiceProcessingActive', enabled);
   if (state.settings.voiceProcessingActive !== enabled) {
@@ -1193,6 +1215,11 @@ async function handleVoiceProcessingToggle(enabled) {
 
 async function handleOpenVoiceStudio() {
   const studioUrl = new URL('http://127.0.0.1:8000');
+  const voicePitch = state.settings.voicePitchSemitones || 0;
+  studioUrl.searchParams.set('audiopadPitch', String(voicePitch));
+  if (window.setVoicePitch) {
+    await window.setVoicePitch(voicePitch);
+  }
   if (state.selectedMic && state.selectedMic.name) {
     studioUrl.searchParams.set('audiopadMic', state.selectedMic.name);
   }
@@ -2624,6 +2651,8 @@ function renderOsSettingsPanel() {
               <span class="checkbox-desc">Start the local OpenVoiceChanger server first. Its source is <a href="https://github.com/kittybarn/OpenVoiceChanger" target="_blank" rel="noreferrer">your fork</a>.</span>
             </div>
           ` : ''}
+
+          ${renderPitchControlsPanel()}
         </div>
       </div>
     `;
@@ -2660,9 +2689,46 @@ function renderOsSettingsPanel() {
           </div>
         </div>
       </div>
+      ${renderPitchControlsPanel()}
     `;
   }
 }
+
+function renderPitchControlsPanel() {
+  const voiceTarget = !!state.settings.pitchTargetVoice;
+  const pitch = voiceTarget ? state.settings.voicePitchSemitones || 0 : state.settings.soundboardPitchSemitones || 0;
+  return `
+    <div class="card-section">
+      <div class="card-title">Pitch hotkeys</div>
+      <label class="checkbox-row">
+        <span class="checkbox-label-wrapper">
+          <span class="checkbox-title">Numpad pitch target</span>
+          <span class="checkbox-desc">Use the same global controls for your soundboard or converted voice.</span>
+        </span>
+        <select style="padding: 6px 9px; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-sm); color: var(--color-primary);" onchange="handlePitchTargetChange(this.value)">
+          <option value="soundboard" ${voiceTarget ? '' : 'selected'}>Soundboard</option>
+          <option value="voice" ${voiceTarget ? 'selected' : ''}>Voice changer</option>
+        </select>
+      </label>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+        <span class="checkbox-desc">Current target: ${pitch} st</span>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn-primary" title="Numpad -: lower one semitone" onclick="handlePitchControl('down')">−</button>
+          <button class="btn-primary" title="Numpad +: raise one semitone" onclick="handlePitchControl('up')">+</button>
+          <button class="btn-primary" title="Numpad *: reset pitch" onclick="handlePitchControl('reset')">Reset</button>
+        </div>
+      </div>
+      <span class="checkbox-desc">Global Numpad − / + changes one semitone; Numpad * resets the selected target. Soundboard changes apply to clips started afterward. Voice pitch needs a running OpenVoiceChanger stream.</span>
+    </div>
+  `;
+}
+
+window.syncPitchSettings = function syncPitchSettings(soundboardPitch, voicePitch, targetVoice) {
+  state.settings.soundboardPitchSemitones = Math.max(-12, Math.min(12, Number(soundboardPitch) || 0));
+  state.settings.voicePitchSemitones = Math.max(-12, Math.min(12, Number(voicePitch) || 0));
+  state.settings.pitchTargetVoice = Boolean(targetVoice);
+  renderApp();
+};
 
 function formatMs(ms) {
   if (!ms || ms < 0) return '0:00';

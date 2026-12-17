@@ -664,6 +664,8 @@ namespace Audiopad::Objects
                 << std::endl;
         }
 #endif
+        settings.soundboardPitchSemitones = std::clamp(settings.soundboardPitchSemitones, -12, 12);
+        settings.voicePitchSemitones = std::clamp(settings.voicePitchSemitones, -12, 12);
         Globals::gSettings = settings;
 
         if ((settings.localVolume != oldSettings.localVolume || settings.remoteVolume != oldSettings.remoteVolume) &&

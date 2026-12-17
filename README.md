@@ -67,6 +67,10 @@ AudioPad's mic setup uses one VB-Audio Cable route. Choose your physical microph
 
 `Numpad .` stops all soundboard clips while leaving live audio passthrough running. The existing configurable stop hotkey remains available.
 
+`Numpad -` and `Numpad +` lower or raise pitch by one semitone; `Numpad *`
+resets it. Settings choose whether these controls target soundboard clips or the
+OpenVoiceChanger stream. Soundboard pitch applies to clips started afterward.
+
 ### Optional AI voice conversion
 
 The Windows settings panel can hand the selected microphone and the same single
